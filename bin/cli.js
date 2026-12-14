@@ -16,7 +16,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const readline = require('readline');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
+const { version: PKG_VERSION } = require('../package.json');
 
 // ANSI formatting helpers
 const bold = (s) => `\x1b[1m${s}\x1b[0m`;
@@ -234,17 +235,15 @@ function installCert(certPem, certName, osInfo, userOnly) {
 
   try {
     if (osInfo.platform === 'win32') {
-      const store = userOnly ? '-user Root' : 'Root';
-      const cmd = `certutil -addstore ${store} "${tempPath}"`;
-      console.log(dim(`> ${cmd}`));
-      execSync(cmd, { stdio: 'inherit' });
+      const storeArgs = userOnly ? ['-user', 'Root'] : ['Root'];
+      console.log(dim(`> certutil -addstore ${storeArgs.join(' ')} "${tempPath}"`));
+      execFileSync('certutil', ['-addstore', ...storeArgs, tempPath], { stdio: 'inherit' });
       return true;
     }
 
     if (osInfo.platform === 'darwin') {
-      const cmd = `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "${tempPath}"`;
-      console.log(dim(`> ${cmd}`));
-      execSync(cmd, { stdio: 'inherit' });
+      console.log(dim(`> sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "${tempPath}"`));
+      execFileSync('sudo', ['security', 'add-trusted-cert', '-d', '-r', 'trustRoot', '-k', '/Library/Keychains/System.keychain', tempPath], { stdio: 'inherit' });
       return true;
     }
 
@@ -253,20 +252,22 @@ function installCert(certPem, certName, osInfo, userOnly) {
       if (fs.existsSync('/usr/local/share/ca-certificates')) {
         const targetPath = `/usr/local/share/ca-certificates/${safeName}.crt`;
         console.log(dim(`> sudo cp "${tempPath}" "${targetPath}" && sudo update-ca-certificates`));
-        execSync(`sudo cp "${tempPath}" "${targetPath}" && sudo update-ca-certificates`, { stdio: 'inherit' });
+        execFileSync('sudo', ['cp', tempPath, targetPath], { stdio: 'inherit' });
+        execFileSync('sudo', ['update-ca-certificates'], { stdio: 'inherit' });
         return true;
       }
       // RHEL / Fedora / CentOS
       if (fs.existsSync('/etc/pki/ca-trust/source/anchors')) {
         const targetPath = `/etc/pki/ca-trust/source/anchors/${safeName}.crt`;
         console.log(dim(`> sudo cp "${tempPath}" "${targetPath}" && sudo update-ca-trust`));
-        execSync(`sudo cp "${tempPath}" "${targetPath}" && sudo update-ca-trust`, { stdio: 'inherit' });
+        execFileSync('sudo', ['cp', tempPath, targetPath], { stdio: 'inherit' });
+        execFileSync('sudo', ['update-ca-trust'], { stdio: 'inherit' });
         return true;
       }
       // Arch Linux
       if (fs.existsSync('/etc/ca-certificates/trust-source/anchors')) {
         console.log(dim(`> sudo trust anchor "${tempPath}"`));
-        execSync(`sudo trust anchor "${tempPath}"`, { stdio: 'inherit' });
+        execFileSync('sudo', ['trust', 'anchor', tempPath], { stdio: 'inherit' });
         return true;
       }
 
@@ -293,7 +294,7 @@ async function main() {
   const parsed = parseTarget(options.target);
   const osInfo = detectOS();
 
-  console.log(`\n🔒 ${bold('trust-cert')} v1.0.0 by RajLabs (@authoritydmc)`);
+  console.log(`\n🔒 ${bold('trust-cert')} v${PKG_VERSION} by RajLabs (@authoritydmc)`);
   console.log(`Connecting to ${cyan(parsed.host)}:${cyan(parsed.port)} over TLS...`);
 
   let chain;
